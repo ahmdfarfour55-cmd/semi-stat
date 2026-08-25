@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>منصة سيمو التعليمية - نظام الحسابات والمالية</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Google Fonts & FontAwesome -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f1f5f9; color: #0f172a; }
+        .glass-header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); }
+        input, select, button { touch-action: manipulation; }
+    </style>
+</head>
+<body class="p-3 sm:p-6 pb-20">
+
+    <!-- شاشة تسجيل الدخول والحماية (نظام OTP) -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-900/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md p-6 sm:p-8 rounded-3xl shadow-2xl border border-slate-200 text-center">
+            <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl font-black">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <h2 class="text-xl font-black text-slate-900 mb-1">تسجيل الدخول الآمن (OTP)</h2>
+            <p id="login-subtitle" class="text-xs font-bold text-slate-500 mb-6">انقر لإرسال رمز التحقق إلى بريد الإدارة</p>
+
+            <!-- الخطوة 1: طلب إرسال الرمز -->
+            <form id="email-form" class="space-y-4">
+                <button type="submit" id="send-otp-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3.5 rounded-xl text-sm font-black transition shadow-md flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-paper-plane"></i> إرسال رمز التحقق إلى info@semo-edu.com
+                </button>
+            </form>
+
+            <!-- الخطوة 2: إدخال الرمز المكون من 6 أرقام (مخفي حتى يتم إرسال الرمز) -->
+            <form id="otp-form" class="space-y-4 hidden">
+                <div>
+                    <input type="text" id="otp-input" placeholder="أدخل الرمز المكون من 6 أرقام" maxlength="6" required class="w-full p-3.5 text-center text-lg tracking-widest font-black bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-600 text-emerald-700">
+                </div>
+                <p id="otp-error" class="text-xs font-bold text-red-600 hidden">رمز التحقق غير صحيح أو انتهت صلاحيته!</p>
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-xl text-sm font-black transition shadow-md flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-check-to-slot"></i> تأكيد ودخول
+                </button>
+                <button type="button" onclick="resetLoginForm()" class="text-xs font-bold text-slate-400 hover:text-slate-600 underline mt-2">
+                    إعادة المحاولة؟
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- محتوى لوحة التحكم الرئيسي -->
+    <div id="dashboard-content" class="max-w-7xl mx-auto space-y-6 hidden">
+        
+        <!-- الهيدر واللوجو والملخص المالي -->
+        <header class="glass-header text-white p-5 sm:p-7 rounded-3xl shadow-xl border border-slate-700/60 flex flex-col gap-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-tr from-indigo-500 via-purple-500 to-emerald-400 p-0.5 rounded-2xl shadow-lg flex items-center justify-center shrink-0">
+                        <div class="w-full h-full bg-slate-900 rounded-[14px] flex items-center justify-center overflow-hidden">
+                            <img id="platform-logo" src="icon.png" alt="منصة سيمو" class="w-full h-full object-cover" onerror="this.style.display='none'; document.getElementById('logo-icon').style.display='block';">
+                            <i id="logo-icon" class="fa-solid fa-graduation-cap text-2xl text-indigo-400 hidden"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white">منصة سيمو التعليمية</h1>
+                        <p class="text-xs sm:text-sm font-semibold text-slate-300 mt-0.5">لوحة تحكم الأقساط والمصاريف</p>
+                    </div>
+                </div>
+                <!-- زر تسجيل الخروج -->
+                <button onclick="logout()" class="bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 border border-slate-700">
+                    <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">خروج</span>
+                </button>
+            </div>
+
+            <!-- ملخص الإحصائيات الماليات -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4 text-center">
+                <div class="bg-slate-800/90 border border-slate-700/80 p-3 rounded-2xl">
+                    <span class="text-[11px] font-bold text-slate-400 block mb-0.5">إجمالي الأقساط</span>
+                    <span id="total-income" class="text-lg sm:text-xl font-black text-blue-400">0</span>
+                    <span class="text-[10px] font-bold text-slate-400 block">ليرة</span>
+                </div>
+                <div class="bg-slate-800/90 border border-slate-700/80 p-3 rounded-2xl">
+                    <span class="text-[11px] font-bold text-slate-400 block mb-0.5">أجور الأساتذة</span>
+                    <span id="total-teachers" class="text-lg sm:text-xl font-black text-amber-400">0</span>
+                    <span class="text-[10px] font-bold text-slate-400 block">ليرة</span>
+                </div>
+                <div class="bg-slate-800/90 border border-slate-700/80 p-3 rounded-2xl">
+                    <span class="text-[11px] font-bold text-slate-400 block mb-0.5">مصاريف عامة</span>
+                    <span id="total-expenses" class="text-lg sm:text-xl font-black text-rose-400">0</span>
+                    <span class="text-[10px] font-bold text-slate-400 block">ليرة</span>
+                </div>
+                <div class="bg-slate-800/90 border border-slate-700/80 p-3 rounded-2xl bg-emerald-950/30 border-emerald-500/30">
+                    <span class="text-[11px] font-bold text-emerald-400 block mb-0.5">صافي الأرباح</span>
+                    <span id="net-profit" class="text-lg sm:text-xl font-black text-emerald-400">0</span>
+                    <span class="text-[10px] font-bold text-emerald-400/80 block">ليرة</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- شبكة الأقسام الرئيسية -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- 1. قسم الطلاب والأقساط -->
+            <div class="bg-white p-4 sm:p-6 rounded-3xl shadow-sm border border-slate-200 flex flex-col justify-between">
+                <div>
+                    <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center font-black text-lg">
+                                <i class="fa-solid fa-user-graduate"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-base sm:text-lg font-black text-slate-900">سجل الطلاب والأقساط</h2>
+                                <p class="text-[11px] font-bold text-slate-400">المقبولات الإجمالية</p>
+                            </div>
+                        </div>
+                        <span class="bg-blue-50 text-blue-700 text-xs font-black px-3 py-1 rounded-full border border-blue-200" id="students-count">0 طالب</span>
+                    </div>
+
+                    <form id="student-form" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                        <input type="date" id="st-date" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                        <input type="text" id="st-name" placeholder="اسم الطالب الكامل" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                        <input type="text" id="st-subject" placeholder="اسم الدرس / الصف" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                        <input type="number" id="st-amount" placeholder="القسط الشهري (ليرة)" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                        <button type="submit" class="sm:col-span-2 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl text-xs font-black transition shadow-md flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-plus text-sm"></i> إضافة طالب جديد
+                        </button>
+                    </form>
+
+                    <div class="flex items-center gap-2 mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                        <i class="fa-solid fa-filter text-blue-600 text-xs"></i>
+                        <span class="text-[11px] font-black text-slate-600 shrink-0">تصفية:</span>
+                        <select id="st-filter-subject" onchange="renderData()" class="text-xs font-bold p-1.5 bg-white border border-slate-300 text-slate-900 rounded-lg outline-none w-full">
+                            <option value="ALL">جميع المواد والصفوف</option>
+                        </select>
+                    </div>
+
+                    <div id="students-cards-mobile" class="block md:hidden space-y-2.5"></div>
+
+                    <div class="hidden md:block overflow-x-auto">
+                        <table class="w-full text-xs text-right">
+                            <thead class="bg-slate-100 font-black text-slate-700 border-b border-slate-200">
+                                <tr>
+                                    <th class="p-2.5 whitespace-nowrap">التاريخ</th>
+                                    <th class="p-2.5 whitespace-nowrap">اسم الطالب</th>
+                                    <th class="p-2.5 whitespace-nowrap">الصف/المادة</th>
+                                    <th class="p-2.5 whitespace-nowrap">القسط</th>
+                                    <th class="p-2.5 text-center whitespace-nowrap">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="students-table-body" class="divide-y divide-slate-100 font-bold"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-sm font-black">
+                    <span class="text-slate-700">مجموع المحدّد:</span>
+                    <span id="students-sum" class="text-blue-600 text-base">0 ليرة</span>
+                </div>
+            </div>
+
+            <!-- 2. قسم الأساتذة والمعلمات -->
+            <div class="bg-white p-4 sm:p-6 rounded-3xl shadow-sm border border-slate-200 flex flex-col justify-between">
+                <div>
+                    <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center font-black text-lg">
+                                <i class="fa-solid fa-chalkboard-user"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-base sm:text-lg font-black text-slate-900">حساب الأساتذة والمعلمات</h2>
+                                <p class="text-[11px] font-bold text-slate-400">مستحقات الكادر التعليمي</p>
+                            </div>
+                        </div>
+                        <span class="bg-amber-50 text-amber-700 text-xs font-black px-3 py-1 rounded-full border border-amber-200" id="teachers-count">0 كادر</span>
+                    </div>
+
+                    <form id="teacher-form" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                        <input type="date" id="tc-date" class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                        <input type="text" id="tc-name" placeholder="اسم المعلم/ة" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                        <input type="text" id="tc-subject" placeholder="اسم الدرس" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                        <input type="number" id="tc-rate" placeholder="سعر الدرس" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                        <input type="number" id="tc-count" placeholder="عدد الدروس" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-amber-600 sm:col-span-2">
+                        <button type="submit" class="sm:col-span-2 bg-amber-600 hover:bg-amber-700 text-white py-3 rounded-xl text-xs font-black transition shadow-md flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-plus text-sm"></i> إضافة حساب أستاذ
+                        </button>
+                    </form>
+
+                    <div class="flex items-center gap-2 mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                        <i class="fa-solid fa-filter text-amber-600 text-xs"></i>
+                        <span class="text-[11px] font-black text-slate-600 shrink-0">تصفية:</span>
+                        <select id="tc-filter-subject" onchange="renderData()" class="text-xs font-bold p-1.5 bg-white border border-slate-300 text-slate-900 rounded-lg outline-none w-full">
+                            <option value="ALL">جميع المواد</option>
+                        </select>
+                    </div>
+
+                    <div id="teachers-cards-mobile" class="block md:hidden space-y-2.5"></div>
+
+                    <div class="hidden md:block overflow-x-auto">
+                        <table class="w-full text-xs text-right">
+                            <thead class="bg-slate-100 font-black text-slate-700 border-b border-slate-200">
+                                <tr>
+                                    <th class="p-2.5 whitespace-nowrap">التاريخ</th>
+                                    <th class="p-2.5 whitespace-nowrap">المعلم/ة</th>
+                                    <th class="p-2.5 whitespace-nowrap">المادة</th>
+                                    <th class="p-2.5 whitespace-nowrap">السعر</th>
+                                    <th class="p-2.5 whitespace-nowrap">العدد</th>
+                                    <th class="p-2.5 whitespace-nowrap">المجموع</th>
+                                    <th class="p-2.5 text-center whitespace-nowrap">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="teachers-table-body" class="divide-y divide-slate-100 font-bold"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-sm font-black">
+                    <span class="text-slate-700">مجموع المحدّد:</span>
+                    <span id="teachers-sum" class="text-amber-600 text-base">0 ليرة</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 3. المصاريف الإضافية -->
+        <div class="bg-white p-4 sm:p-6 rounded-3xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-rose-100 text-rose-700 rounded-xl flex items-center justify-center font-black text-lg">
+                        <i class="fa-solid fa-receipt"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-black text-slate-900">المصاريف والتشغيل</h2>
+                        <p class="text-[11px] font-bold text-slate-400">فواتير ومصاريف إضافية</p>
+                    </div>
+                </div>
+                <span class="bg-rose-50 text-rose-700 text-xs font-black px-3 py-1 rounded-full border border-rose-200" id="expenses-count">0 مصروف</span>
+            </div>
+
+            <form id="expense-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                <input type="date" id="ex-date" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 rounded-xl outline-none focus:ring-2 focus:ring-rose-600">
+                <input type="text" id="ex-title" placeholder="عنوان بند المصروف (مثلاً: إيجار المقر، فاتورة نت)" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none sm:col-span-2 focus:ring-2 focus:ring-rose-600">
+                <input type="number" id="ex-amount" placeholder="المبلغ (ليرة)" required class="p-2.5 text-xs font-bold bg-white border border-slate-300 text-slate-900 placeholder-slate-400 rounded-xl outline-none focus:ring-2 focus:ring-rose-600">
+                <button type="submit" class="sm:col-span-4 bg-rose-600 hover:bg-rose-700 text-white py-3 rounded-xl text-xs font-black transition shadow-md flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-plus text-sm"></i> إضافة مصروف جديد
+                </button>
+            </form>
+
+            <div id="expenses-cards-mobile" class="block md:hidden space-y-2.5"></div>
+
+            <div class="hidden md:block overflow-x-auto">
+                <table class="w-full text-xs text-right">
+                    <thead class="bg-slate-100 font-black text-slate-700 border-b border-slate-200">
+                        <tr>
+                            <th class="p-2.5 whitespace-nowrap">التاريخ</th>
+                            <th class="p-2.5 whitespace-nowrap">البيان</th>
+                            <th class="p-2.5 whitespace-nowrap">المبلغ</th>
+                            <th class="p-2.5 text-center whitespace-nowrap">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expenses-table-body" class="divide-y divide-slate-100 font-bold"></tbody>
+                </table>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-sm font-black">
+                <span class="text-slate-700">مجموع المصاريف:</span>
+                <span id="expenses-sum" class="text-rose-600 text-base">0 ليرة</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- نافذة تعديل بيانات الطالب المنبثقة -->
+    <div id="edit-student-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-md p-6 rounded-3xl shadow-2xl border border-slate-200">
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-slate-100">
+                <h3 class="text-base font-black text-slate-900">تعديل بيانات الطالب</h3>
+                <button onclick="closeModal('edit-student-modal')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="edit-student-form" class="space-y-3">
+                <input type="hidden" id="edit-st-id">
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">التاريخ</label>
+                    <input type="date" id="edit-st-date" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">اسم الطالب الكامل</label>
+                    <input type="text" id="edit-st-name" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">اسم الدرس / الصف</label>
+                    <input type="text" id="edit-st-subject" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">القسط الشهري (ليرة)</label>
+                    <input type="number" id="edit-st-amount" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl text-xs font-black transition shadow-md mt-4">
+                    حفظ التعديلات
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- نافذة تعديل بيانات الأستاذ المنبثقة -->
+    <div id="edit-teacher-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-md p-6 rounded-3xl shadow-2xl border border-slate-200">
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-slate-100">
+                <h3 class="text-base font-black text-slate-900">تعديل بيانات الأستاذ</h3>
+                <button onclick="closeModal('edit-teacher-modal')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="edit-teacher-form" class="space-y-3">
+                <input type="hidden" id="edit-tc-id">
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">التاريخ</label>
+                    <input type="date" id="edit-tc-date" class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">اسم المعلم/ة</label>
+                    <input type="text" id="edit-tc-name" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">المادة</label>
+                    <input type="text" id="edit-tc-subject" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">سعر الدرس</label>
+                    <input type="number" id="edit-tc-rate" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">عدد الدروس</label>
+                    <input type="number" id="edit-tc-count" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600">
+                </div>
+                <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white py-3 rounded-xl text-xs font-black transition shadow-md mt-4">
+                    حفظ التعديلات
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- نافذة تعديل المصروف المنبثقة -->
+    <div id="edit-expense-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-md p-6 rounded-3xl shadow-2xl border border-slate-200">
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-slate-100">
+                <h3 class="text-base font-black text-slate-900">تعديل بند المصروف</h3>
+                <button onclick="closeModal('edit-expense-modal')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="edit-expense-form" class="space-y-3">
+                <input type="hidden" id="edit-ex-id">
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">التاريخ</label>
+                    <input type="date" id="edit-ex-date" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-rose-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">عنوان المصروف</label>
+                    <input type="text" id="edit-ex-title" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-rose-600">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1">المبلغ (ليرة)</label>
+                    <input type="number" id="edit-ex-amount" required class="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-rose-600">
+                </div>
+                <button type="submit" class="w-full bg-rose-600 hover:bg-rose-700 text-white py-3 rounded-xl text-xs font-black transition shadow-md mt-4">
+                    حفظ التعديلات
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = "https://czrdgesvqkkvrmecboww.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_r7nKIB50YbSp0aZjgNG-Vw_ZT2UqH0f";
+        
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // البريد الثابت الذي ستصل إليه جميع رموز الـ OTP
+        const TARGET_EMAIL = "info@semo-edu.com";
+
+        // الخطوة 1: طلب إرسال الرمز (OTP) إلى info@semo-edu.com تلقائياً
+        document.getElementById('email-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('send-otp-btn');
+            btn.innerText = "جاري إرسال الرمز إلى info@semo-edu.com...";
+            btn.disabled = true;
+
+            const { error } = await supabaseClient.auth.signInWithOtp({
+                email: TARGET_EMAIL,
+                options: { shouldCreateUser: false }
+            });
+
+            btn.innerText = "إرسال رمز التحقق إلى info@semo-edu.com";
+            btn.disabled = false;
+
+            if (error) {
+                alert("خطأ في الإرسال: " + error.message);
+            } else {
+                // إخفاء زر الإرسال وإظهار خانة إدخال الرمز
+                document.getElementById('email-form').classList.add('hidden');
+                document.getElementById('otp-form').classList.remove('hidden');
+                document.getElementById('login-subtitle').innerText = "تم إرسال رمز التحقق إلى بريد الإدارة (info@semo-edu.com)";
+            }
+        });
+
+        // الخطوة 2: التحقق من الرمز المدخل (OTP)
+        document.getElementById('otp-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const token = document.getElementById('otp-input').value.trim();
+            const otpError = document.getElementById('otp-error');
+            otpError.classList.add('hidden');
+
+            const { data, error } = await supabaseClient.auth.verifyOtp({
+                email: TARGET_EMAIL,
+                token: token,
+                type: 'email'
+            });
+
+            if (error) {
+                otpError.innerText = "الرمز غير صحيح أو انتهت صلاحيته!";
+                otpError.classList.remove('hidden');
+            } else {
+                localStorage.setItem('semo_auth', 'true');
+                localStorage.setItem('semo_user', TARGET_EMAIL);
+                showDashboard();
+            }
+        });
+
+        function resetLoginForm() {
+            document.getElementById('otp-form').classList.add('hidden');
+            document.getElementById('email-form').classList.remove('hidden');
+            document.getElementById('login-subtitle').innerText = "انقر لإرسال رمز التحقق إلى بريد الإدارة (info@semo-edu.com)";
+            document.getElementById('otp-input').value = "";
+        }
+
+        async function checkAuth() {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session || localStorage.getItem('semo_auth') === 'true') {
+                showDashboard();
+            }
+        }
+
+        function showDashboard() {
+            document.getElementById('login-modal').classList.add('hidden');
+            document.getElementById('dashboard-content').classList.remove('hidden');
+            fetchDataFromSupabase();
+        }
+
+        async function logout() {
+            await supabaseClient.auth.signOut();
+            localStorage.removeItem('semo_auth');
+            localStorage.removeItem('semo_user');
+            location.reload();
+        }
+
+        let students = [];
+        let teachers = [];
+        let extraExpenses = [];
+
+        async function fetchDataFromSupabase() {
+            const { data: stData } = await supabaseClient.from('students').select('*').order('id', { ascending: false });
+            const { data: tcData } = await supabaseClient.from('teachers').select('*').order('id', { ascending: false });
+            const { data: exData } = await supabaseClient.from('expenses').select('*').order('id', { ascending: false });
+
+            if (stData) students = stData;
+            if (tcData) teachers = tcData;
+            if (exData) extraExpenses = exData;
+
+            renderData();
+        }
+
+        function updateSubjectFilters() {
+            const stSubjects = ['ALL', ...new Set(students.map(s => s.subject))];
+            const stSelect = document.getElementById('st-filter-subject');
+            const currentStVal = stSelect.value;
+            stSelect.innerHTML = stSubjects.map(sub => `<option value="${sub}">${sub === 'ALL' ? 'جميع المواد والصفوف' : sub}</option>`).join('');
+            if (stSubjects.includes(currentStVal)) stSelect.value = currentStVal;
+
+            const tcSubjects = ['ALL', ...new Set(teachers.map(t => t.subject))];
+            const tcSelect = document.getElementById('tc-filter-subject');
+            const currentTcVal = tcSelect.value;
+            tcSelect.innerHTML = tcSubjects.map(sub => `<option value="${sub}">${sub === 'ALL' ? 'جميع المواد' : sub}</option>`).join('');
+            if (tcSubjects.includes(currentTcVal)) tcSelect.value = currentTcVal;
+        }
+
+        function renderData() {
+            updateSubjectFilters();
+
+            const stSelectedSubject = document.getElementById('st-filter-subject').value;
+            const tcSelectedSubject = document.getElementById('tc-filter-subject').value;
+
+            // 1. عرض الطلاب
+            let filteredStudents = students.filter(s => stSelectedSubject === 'ALL' || s.subject === stSelectedSubject);
+            const stBody = document.getElementById('students-table-body');
+            const stCards = document.getElementById('students-cards-mobile');
+            stBody.innerHTML = '';
+            stCards.innerHTML = '';
+            let filteredStudentsTotal = 0;
+
+            filteredStudents.forEach(st => {
+                filteredStudentsTotal += Number(st.amount);
+                stBody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-2.5 whitespace-nowrap text-slate-500">${st.date || '-'}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-900 font-bold">${st.name}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-700">${st.subject}</td>
+                        <td class="p-2.5 whitespace-nowrap text-blue-700 font-black">${Number(st.amount).toLocaleString()} ليرة</td>
+                        <td class="p-2.5 text-center whitespace-nowrap space-x-2">
+                            <button onclick="openEditStudent(${st.id}, '${st.date || ''}', '${st.name}', '${st.subject}', ${st.amount})" class="text-blue-500 hover:text-blue-700 ml-2"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteStudent(${st.id})" class="text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can"></i></button>
+                        </td>
+                    </tr>
+                `;
+                stCards.innerHTML += `
+                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex justify-between items-center">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-xs font-black text-slate-900">${st.name}</span>
+                                <span class="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md whitespace-nowrap">${st.date || '-'}</span>
+                            </div>
+                            <div class="text-[11px] font-semibold text-slate-600 mb-1">${st.subject}</div>
+                            <div class="text-xs font-black text-blue-700">${Number(st.amount).toLocaleString()} ليرة</div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button onclick="openEditStudent(${st.id}, '${st.date || ''}', '${st.name}', '${st.subject}', ${st.amount})" class="text-blue-500 hover:text-blue-700 p-2"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteStudent(${st.id})" class="text-slate-400 hover:text-red-600 p-2"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // 2. عرض الأساتذة
+            let filteredTeachers = teachers.filter(t => tcSelectedSubject === 'ALL' || t.subject === tcSelectedSubject);
+            const tcBody = document.getElementById('teachers-table-body');
+            const tcCards = document.getElementById('teachers-cards-mobile');
+            tcBody.innerHTML = '';
+            tcCards.innerHTML = '';
+            let filteredTeachersTotal = 0;
+
+            filteredTeachers.forEach(tc => {
+                const total = Number(tc.rate) * Number(tc.count);
+                filteredTeachersTotal += total;
+                tcBody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-2.5 whitespace-nowrap text-slate-500">${tc.date || '-'}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-900 font-bold">${tc.name}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-700">${tc.subject}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-800">${Number(tc.rate).toLocaleString()}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-800">${tc.count}</td>
+                        <td class="p-2.5 whitespace-nowrap text-amber-700 font-black">${total.toLocaleString()} ليرة</td>
+                        <td class="p-2.5 text-center whitespace-nowrap space-x-2">
+                            <button onclick="openEditTeacher(${tc.id}, '${tc.date || ''}', '${tc.name}', '${tc.subject}', ${tc.rate}, ${tc.count})" class="text-amber-500 hover:text-amber-700 ml-2"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteTeacher(${tc.id})" class="text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can"></i></button>
+                        </td>
+                    </tr>
+                `;
+                tcCards.innerHTML += `
+                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex justify-between items-center">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-xs font-black text-slate-900">${tc.name}</span>
+                                <span class="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md whitespace-nowrap">${tc.date || '-'}</span>
+                            </div>
+                            <div class="text-[11px] font-semibold text-slate-600 mb-1">${tc.subject} (${tc.count} دروس × ${tc.rate})</div>
+                            <div class="text-xs font-black text-amber-700">${total.toLocaleString()} ليرة</div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button onclick="openEditTeacher(${tc.id}, '${tc.date || ''}', '${tc.name}', '${tc.subject}', ${tc.rate}, ${tc.count})" class="text-amber-500 hover:text-amber-700 p-2"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteTeacher(${tc.id})" class="text-slate-400 hover:text-red-600 p-2"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // 3. عرض المصاريف
+            const exBody = document.getElementById('expenses-table-body');
+            const exCards = document.getElementById('expenses-cards-mobile');
+            exBody.innerHTML = '';
+            exCards.innerHTML = '';
+            let totalExtraExpenses = 0;
+
+            extraExpenses.forEach(ex => {
+                totalExtraExpenses += Number(ex.amount);
+                exBody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-2.5 whitespace-nowrap text-slate-500">${ex.date || '-'}</td>
+                        <td class="p-2.5 whitespace-nowrap text-slate-900 font-bold">${ex.title}</td>
+                        <td class="p-2.5 whitespace-nowrap text-rose-700 font-black">${Number(ex.amount).toLocaleString()} ليرة</td>
+                        <td class="p-2.5 text-center whitespace-nowrap space-x-2">
+                            <button onclick="openEditExpense(${ex.id}, '${ex.date || ''}', '${ex.title}', ${ex.amount})" class="text-rose-500 hover:text-rose-700 ml-2"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteExpense(${ex.id})" class="text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash-can"></i></button>
+                        </td>
+                    </tr>
+                `;
+                exCards.innerHTML += `
+                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex justify-between items-center">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-xs font-black text-slate-900">${ex.title}</span>
+                                <span class="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md whitespace-nowrap">${ex.date || '-'}</span>
+                            </div>
+                            <div class="text-xs font-black text-rose-700">${Number(ex.amount).toLocaleString()} ليرة</div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button onclick="openEditExpense(${ex.id}, '${ex.date || ''}', '${ex.title}', ${ex.amount})" class="text-rose-500 hover:text-rose-700 p-2"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteExpense(${ex.id})" class="text-slate-400 hover:text-red-600 p-2"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            const globalStudentsTotal = students.reduce((acc, curr) => acc + Number(curr.amount), 0);
+            const globalTeachersTotal = teachers.reduce((acc, curr) => acc + (Number(curr.rate) * Number(curr.count)), 0);
+            const globalExpensesTotal = extraExpenses.reduce((acc, curr) => acc + Number(curr.amount), 0);
+            const netProfit = globalStudentsTotal - globalTeachersTotal - globalExpensesTotal;
+
+            document.getElementById('students-sum').innerText = filteredStudentsTotal.toLocaleString() + ' ليرة';
+            document.getElementById('teachers-sum').innerText = filteredTeachersTotal.toLocaleString() + ' ليرة';
+            document.getElementById('expenses-sum').innerText = totalExtraExpenses.toLocaleString() + ' ليرة';
+
+            document.getElementById('total-income').innerText = globalStudentsTotal.toLocaleString();
+            document.getElementById('total-teachers').innerText = globalTeachersTotal.toLocaleString();
+            document.getElementById('total-expenses').innerText = globalExpensesTotal.toLocaleString();
+            document.getElementById('net-profit').innerText = netProfit.toLocaleString();
+
+            document.getElementById('students-count').innerText = filteredStudents.length + ' طالب';
+            document.getElementById('teachers-count').innerText = filteredTeachers.length + ' كادر';
+            document.getElementById('expenses-count').innerText = extraExpenses.length + ' مصروف';
+        }
+
+        // --- دوال فتح وإغلاق النوافذ ---
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        // الطلاب
+        function openEditStudent(id, date, name, subject, amount) {
+            document.getElementById('edit-st-id').value = id;
+            document.getElementById('edit-st-date').value = date;
+            document.getElementById('edit-st-name').value = name;
+            document.getElementById('edit-st-subject').value = subject;
+            document.getElementById('edit-st-amount').value = amount;
+            document.getElementById('edit-student-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('edit-student-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('edit-st-id').value;
+            const updatedData = {
+                date: document.getElementById('edit-st-date').value,
+                name: document.getElementById('edit-st-name').value,
+                subject: document.getElementById('edit-st-subject').value,
+                amount: Number(document.getElementById('edit-st-amount').value)
+            };
+            const { error } = await supabaseClient.from('students').update(updatedData).eq('id', id);
+            if (!error) {
+                closeModal('edit-student-modal');
+                fetchDataFromSupabase();
+            } else {
+                alert("خطأ أثناء التعديل: " + error.message);
+            }
+        });
+
+        // الأساتذة
+        function openEditTeacher(id, date, name, subject, rate, count) {
+            document.getElementById('edit-tc-id').value = id;
+            document.getElementById('edit-tc-date').value = date;
+            document.getElementById('edit-tc-name').value = name;
+            document.getElementById('edit-tc-subject').value = subject;
+            document.getElementById('edit-tc-rate').value = rate;
+            document.getElementById('edit-tc-count').value = count;
+            document.getElementById('edit-teacher-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('edit-teacher-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('edit-tc-id').value;
+            const updatedData = {
+                date: document.getElementById('edit-tc-date').value,
+                name: document.getElementById('edit-tc-name').value,
+                subject: document.getElementById('edit-tc-subject').value,
+                rate: Number(document.getElementById('edit-tc-rate').value),
+                count: Number(document.getElementById('edit-tc-count').value)
+            };
+            const { error } = await supabaseClient.from('teachers').update(updatedData).eq('id', id);
+            if (!error) {
+                closeModal('edit-teacher-modal');
+                fetchDataFromSupabase();
+            } else {
+                alert("خطأ أثناء التعديل: " + error.message);
+            }
+        });
+
+        // المصاريف
+        function openEditExpense(id, date, title, amount) {
+            document.getElementById('edit-ex-id').value = id;
+            document.getElementById('edit-ex-date').value = date;
+            document.getElementById('edit-ex-title').value = title;
+            document.getElementById('edit-ex-amount').value = amount;
+            document.getElementById('edit-expense-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('edit-expense-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('edit-ex-id').value;
+            const updatedData = {
+                date: document.getElementById('edit-ex-date').value,
+                title: document.getElementById('edit-ex-title').value,
+                amount: Number(document.getElementById('edit-ex-amount').value)
+            };
+            const { error } = await supabaseClient.from('expenses').update(updatedData).eq('id', id);
+            if (!error) {
+                closeModal('edit-expense-modal');
+                fetchDataFromSupabase();
+            } else {
+                alert("خطأ أثناء التعديل: " + error.message);
+            }
+        });
+
+        // --- عمليات الإضافة الأساسية ---
+        document.getElementById('student-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newItem = {
+                date: document.getElementById('st-date').value,
+                name: document.getElementById('st-name').value,
+                subject: document.getElementById('st-subject').value,
+                amount: Number(document.getElementById('st-amount').value)
+            };
+            const { error } = await supabaseClient.from('students').insert([newItem]);
+            if (!error) { e.target.reset(); fetchDataFromSupabase(); }
+            else alert("خطأ: " + error.message);
+        });
+
+        document.getElementById('teacher-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newItem = {
+                date: document.getElementById('tc-date').value,
+                name: document.getElementById('tc-name').value,
+                subject: document.getElementById('tc-subject').value,
+                rate: Number(document.getElementById('tc-rate').value),
+                count: Number(document.getElementById('tc-count').value)
+            };
+            const { error } = await supabaseClient.from('teachers').insert([newItem]);
+            if (!error) { e.target.reset(); fetchDataFromSupabase(); }
+            else alert("خطأ: " + error.message);
+        });
+
+        document.getElementById('expense-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newItem = {
+                date: document.getElementById('ex-date').value,
+                title: document.getElementById('ex-title').value,
+                amount: Number(document.getElementById('ex-amount').value)
+            };
+            const { error } = await supabaseClient.from('expenses').insert([newItem]);
+            if (!error) { e.target.reset(); fetchDataFromSupabase(); }
+            else alert("خطأ: " + error.message);
+        });
+
+        // --- عمليات الحذف ---
+        async function deleteStudent(id) {
+            const { error } = await supabaseClient.from('students').delete().eq('id', id);
+            if (!error) fetchDataFromSupabase();
+        }
+
+        async function deleteTeacher(id) {
+            const { error } = await supabaseClient.from('teachers').delete().eq('id', id);
+            if (!error) fetchDataFromSupabase();
+        }
+
+        async function deleteExpense(id) {
+            const { error } = await supabaseClient.from('expenses').delete().eq('id', id);
+            if (!error) fetchDataFromSupabase();
+        }
+
+        checkAuth();
+    </script>
+</body>
+</html>
